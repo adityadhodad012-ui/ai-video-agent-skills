@@ -1,6 +1,6 @@
 ---
 name: ffmpeg-video-editing
-description: Edit video with ffmpeg safely — probe media first, then trim, concat, compress, extract thumbnails, normalize loudness, or reframe to vertical without breaking audio sync or aspect ratio. Use for any ffmpeg video/audio task.
+description: Edit video with ffmpeg safely — probe media first, then trim, concat, compress, extract thumbnails, normalize loudness, or reframe to vertical without breaking audio sync or aspect ratio. Use when editing, trimming, converting, or probing any video/audio file with ffmpeg.
 ---
 
 # ffmpeg Video Editing

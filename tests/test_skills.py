@@ -4,12 +4,13 @@ SKILLS = ROOT / "skills"
 sys.path.insert(0, str(SKILLS / "youtube-shorts-captions" / "scripts"))
 sys.path.insert(0, str(SKILLS / "thumbnail-qc" / "scripts"))
 sys.path.insert(0, str(SKILLS / "hindi-tts-script-prep" / "scripts"))
-import srt_check, thumbnail_check, normalize as tts
+sys.path.insert(0, str(SKILLS / "skill-pack-qc" / "scripts"))
+import srt_check, thumbnail_check, normalize as tts, skill_lint
 
 class SkillPackTest(unittest.TestCase):
-    def test_four_skills_with_valid_frontmatter(self):
+    def test_five_skills_with_valid_frontmatter(self):
         folders = sorted(p for p in SKILLS.iterdir() if p.is_dir())
-        self.assertEqual(len(folders), 4)
+        self.assertEqual(len(folders), 5)
         for folder in folders:
             text = (folder / "SKILL.md").read_text(encoding="utf-8")
             m = re.match(r"---\nname: (.+)\ndescription: (.+)\n---", text)
@@ -44,6 +45,27 @@ class SkillPackTest(unittest.TestCase):
         out = tts.normalize("कीमत 500 रुपये है, छूट 10% मिली।")
         self.assertIn("पाँच सौ", out)
         self.assertIn("प्रतिशत", out)
+
+    def test_skill_lint_clean_on_own_pack(self):
+        self.assertEqual(skill_lint.lint_pack(ROOT), [])
+
+    def test_skill_lint_flags_broken_skill(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as td:
+            bad = pathlib.Path(td) / "skills" / "bad-skill"
+            bad.mkdir(parents=True)
+            (bad / "SKILL.md").write_text(
+                "---\nname: wrong-name\ndescription: short\n---\n"
+                "# Bad\nRun scripts/missing.py from /home/someone/x. TODO fix.\n"
+                + "padding text to pass the body length check. " * 3,
+                encoding="utf-8")
+            problems = skill_lint.lint_pack(td)
+        joined = " ".join(problems)
+        self.assertIn("!= folder name", joined)
+        self.assertIn("too short", joined)
+        self.assertIn("missing file 'scripts/missing.py'", joined)
+        self.assertIn("absolute local path", joined)
+        self.assertIn("placeholder", joined)
 
 if __name__ == "__main__":
     unittest.main()

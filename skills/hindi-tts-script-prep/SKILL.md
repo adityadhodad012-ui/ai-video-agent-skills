@@ -1,6 +1,6 @@
 ---
 name: hindi-tts-script-prep
-description: Prepare Hindi or Hinglish narration text for text-to-speech — numbers, punctuation, abbreviations, and mixed-script cleanup so the voice pronounces it naturally. Use before sending any Hindi script to a TTS engine.
+description: Prepare Hindi or Hinglish narration text for text-to-speech — numbers, punctuation, abbreviations, and mixed-script cleanup so the voice pronounces it naturally. Use when preparing any Hindi/Hinglish script before sending it to a TTS engine.
 ---
 
 # Hindi TTS Script Prep

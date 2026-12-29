@@ -23,7 +23,7 @@ is short, task-shaped guidance with the exact commands and QC checks.
 
 ## The solution
 
-Four focused Agent Skills (the `SKILL.md` format used by Anthropic's
+Five focused Agent Skills (the `SKILL.md` format used by Anthropic's
 skills ecosystem), each with instructions an agent can follow and a small
 helper script where a check should be mechanical, not vibes:
 
@@ -33,6 +33,7 @@ helper script where a check should be mechanical, not vibes:
 | `youtube-shorts-captions` | Caption timing, line length, and safe-area rules for 9:16 |
 | `thumbnail-qc` | Mechanical thumbnail checks: size, format, legibility at small scale |
 | `hindi-tts-script-prep` | Prepare Hindi/Hinglish text so TTS voices pronounce it correctly |
+| `skill-pack-qc` | Lint a skill pack before release: frontmatter, triggers, referenced scripts |
 
 ## Install
 
