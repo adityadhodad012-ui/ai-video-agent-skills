@@ -5,12 +5,13 @@ sys.path.insert(0, str(SKILLS / "youtube-shorts-captions" / "scripts"))
 sys.path.insert(0, str(SKILLS / "thumbnail-qc" / "scripts"))
 sys.path.insert(0, str(SKILLS / "hindi-tts-script-prep" / "scripts"))
 sys.path.insert(0, str(SKILLS / "skill-pack-qc" / "scripts"))
-import srt_check, thumbnail_check, normalize as tts, skill_lint
+sys.path.insert(0, str(SKILLS / "tts-script-chunker" / "scripts"))
+import srt_check, thumbnail_check, normalize as tts, skill_lint, chunk
 
 class SkillPackTest(unittest.TestCase):
-    def test_five_skills_with_valid_frontmatter(self):
+    def test_six_skills_with_valid_frontmatter(self):
         folders = sorted(p for p in SKILLS.iterdir() if p.is_dir())
-        self.assertEqual(len(folders), 5)
+        self.assertEqual(len(folders), 6)
         for folder in folders:
             text = (folder / "SKILL.md").read_text(encoding="utf-8")
             m = re.match(r"---\nname: (.+)\ndescription: (.+)\n---", text)
@@ -66,6 +67,29 @@ class SkillPackTest(unittest.TestCase):
         self.assertIn("missing file 'scripts/missing.py'", joined)
         self.assertIn("absolute local path", joined)
         self.assertIn("placeholder", joined)
+
+    def test_chunker_respects_limit_and_sentences(self):
+        text = ("Dr. Sharma ne kaha ki keemat 3.5 lakh hai. "
+                "Yeh pehla vakya hai\u0964 Dusra vakya bhi hai! "
+                "Kya teesra hai? Haan... bilkul hai.")
+        chunks = chunk.chunk_text(text, limit=60, wpm=140)
+        self.assertTrue(all(c["chars"] <= 60 for c in chunks))
+        # Abbreviation, decimal, danda and ellipsis are not cut points.
+        self.assertIn("Dr. Sharma", chunks[0]["text"])
+        self.assertIn("3.5 lakh", chunks[0]["text"])
+        joined = " ".join(c["text"] for c in chunks)
+        self.assertEqual(joined, text)
+        self.assertTrue(all(c["est_seconds"] > 0 for c in chunks))
+
+    def test_chunker_cuts_overlong_sentence_at_clause(self):
+        text = "word " * 30 + "end, " + "more " * 30 + "done."
+        chunks = chunk.chunk_text(text.strip(), limit=80)
+        self.assertGreater(len(chunks), 1)
+        self.assertTrue(all(c["chars"] <= 80 for c in chunks))
+
+    def test_chunker_rejects_tiny_limit(self):
+        with self.assertRaises(ValueError):
+            chunk.chunk_text("hello world.", limit=5)
 
 if __name__ == "__main__":
     unittest.main()
