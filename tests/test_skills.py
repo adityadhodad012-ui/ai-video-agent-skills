@@ -6,12 +6,13 @@ sys.path.insert(0, str(SKILLS / "thumbnail-qc" / "scripts"))
 sys.path.insert(0, str(SKILLS / "hindi-tts-script-prep" / "scripts"))
 sys.path.insert(0, str(SKILLS / "skill-pack-qc" / "scripts"))
 sys.path.insert(0, str(SKILLS / "tts-script-chunker" / "scripts"))
-import srt_check, thumbnail_check, normalize as tts, skill_lint, chunk
+sys.path.insert(0, str(SKILLS / "audio-loudness-qc" / "scripts"))
+import srt_check, thumbnail_check, normalize as tts, skill_lint, chunk, loudness
 
 class SkillPackTest(unittest.TestCase):
-    def test_six_skills_with_valid_frontmatter(self):
+    def test_seven_skills_with_valid_frontmatter(self):
         folders = sorted(p for p in SKILLS.iterdir() if p.is_dir())
-        self.assertEqual(len(folders), 6)
+        self.assertEqual(len(folders), 7)
         for folder in folders:
             text = (folder / "SKILL.md").read_text(encoding="utf-8")
             m = re.match(r"---\nname: (.+)\ndescription: (.+)\n---", text)
@@ -90,6 +91,36 @@ class SkillPackTest(unittest.TestCase):
     def test_chunker_rejects_tiny_limit(self):
         with self.assertRaises(ValueError):
             chunk.chunk_text("hello world.", limit=5)
+
+    def test_loudness_gain_limit_and_ok(self):
+        quiet = {"input_i": "-24.0", "input_tp": "-12.0", "input_lra": "6"}
+        hot = {"input_i": "-24.0", "input_tp": "-2.0", "input_lra": "6"}
+        fine = {"input_i": "-14.3", "input_tp": "-1.5", "input_lra": "5"}
+        self.assertEqual(loudness.assess("a", quiet)["action"], "gain")
+        self.assertEqual(loudness.assess("a", quiet)["gain_db"], 10.0)
+        limited = loudness.assess("b", hot)
+        self.assertEqual(limited["action"], "limit")
+        self.assertTrue(any("true peak" in p for p in limited["problems"]))
+        self.assertEqual(loudness.assess("c", fine)["action"], "ok")
+
+    def test_loudness_spread_and_log_parse(self):
+        log = ("ffmpeg version ...\n[Parsed_loudnorm_0] \n"
+               '{\n\t"input_i" : "-20.50",\n\t"input_tp" : "-3.10",'
+               '\n\t"input_lra" : "7.20",\n\t"input_thresh" : "-31.00",'
+               '\n\t"target_offset" : "0.10"\n}\n')
+        data = loudness.parse_measurement(log)
+        self.assertEqual(data["input_i"], "-20.50")
+        rep = loudness.report([("a", data),
+                               ("b", {"input_i": "-13.0",
+                                      "input_tp": "-1.2"})])
+        self.assertEqual(rep["spread_lu"], 7.5)
+        self.assertFalse(rep["ok"])
+        self.assertTrue(any("spread" in w for w in rep["warnings"]))
+        filt = loudness.two_pass_command("a", data)
+        self.assertIn("measured_I=-20.50", filt)
+        self.assertIn("linear=true", filt)
+        with self.assertRaises(ValueError):
+            loudness.parse_measurement("no json here")
 
 if __name__ == "__main__":
     unittest.main()
