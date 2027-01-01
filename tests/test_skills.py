@@ -7,12 +7,13 @@ sys.path.insert(0, str(SKILLS / "hindi-tts-script-prep" / "scripts"))
 sys.path.insert(0, str(SKILLS / "skill-pack-qc" / "scripts"))
 sys.path.insert(0, str(SKILLS / "tts-script-chunker" / "scripts"))
 sys.path.insert(0, str(SKILLS / "audio-loudness-qc" / "scripts"))
-import srt_check, thumbnail_check, normalize as tts, skill_lint, chunk, loudness
+sys.path.insert(0, str(SKILLS / "mixed-script-audit" / "scripts"))
+import srt_check, thumbnail_check, normalize as tts, skill_lint, chunk, loudness, script_audit
 
 class SkillPackTest(unittest.TestCase):
-    def test_seven_skills_with_valid_frontmatter(self):
+    def test_eight_skills_with_valid_frontmatter(self):
         folders = sorted(p for p in SKILLS.iterdir() if p.is_dir())
-        self.assertEqual(len(folders), 7)
+        self.assertEqual(len(folders), 8)
         for folder in folders:
             text = (folder / "SKILL.md").read_text(encoding="utf-8")
             m = re.match(r"---\nname: (.+)\ndescription: (.+)\n---", text)
@@ -121,6 +122,30 @@ class SkillPackTest(unittest.TestCase):
         self.assertIn("linear=true", filt)
         with self.assertRaises(ValueError):
             loudness.parse_measurement("no json here")
+
+    def test_script_audit_flags_mixed_and_zero_width(self):
+        text = ("यह पूरी तरह हिंदी पंक्ति है।\n"
+                "यह line mixed है video के साथ।\n"
+                "साफ़ पंक्ति\u200b यहाँ है।\n"
+                "This line is fully English.")
+        rep = script_audit.analyze(text)
+        kinds = {f["line"]: f["kind"] for f in rep["flagged_lines"]}
+        self.assertEqual(kinds.get(2), "mixed")
+        self.assertNotIn(1, kinds)
+        self.assertNotIn(4, kinds)
+        self.assertEqual(rep["zero_width_lines"], [3])
+        self.assertIn("video", rep["latin_tokens_in_devanagari_lines"])
+        self.assertFalse(rep["ok"])
+        self.assertGreater(rep["devanagari_ratio"], 0.5)
+
+    def test_script_audit_clean_and_stray(self):
+        clean = script_audit.analyze("यह साफ़ हिंदी है।\nदूसरी पंक्ति भी।")
+        self.assertTrue(clean["ok"])
+        self.assertEqual(clean["latin_ratio"], 0.0)
+        stray = script_audit.analyze("यह एक लंबी हिंदी पंक्ति है x।")
+        self.assertEqual(stray["flagged_lines"][0]["kind"], "stray")
+        with self.assertRaises(ValueError):
+            script_audit.analyze("x", minority=0.9)
 
 if __name__ == "__main__":
     unittest.main()
