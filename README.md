@@ -23,7 +23,7 @@ is short, task-shaped guidance with the exact commands and QC checks.
 
 ## The solution
 
-Eight focused Agent Skills (the `SKILL.md` format used by Anthropic's
+Nine focused Agent Skills (the `SKILL.md` format used by Anthropic's
 skills ecosystem), each with instructions an agent can follow and a small
 helper script where a check should be mechanical, not vibes:
 
@@ -37,6 +37,7 @@ helper script where a check should be mechanical, not vibes:
 | `tts-script-chunker` | Sentence-aware script chunks under TTS character limits, with duration estimates |
 | `audio-loudness-qc` | Loudnorm measurement, per-clip gain/true-peak verdicts, loudness-spread check across clips |
 | `mixed-script-audit` | Devanagari/Latin mix audit for Hinglish scripts before TTS/captions: per-line ratios, stray words, zero-width junk |
+| `mcp-server-smoke-test` | Protocol-boundary smoke test for stdio MCP servers: handshake, tool schema validation, stdout-pollution and shutdown checks |
 
 ## Install
 

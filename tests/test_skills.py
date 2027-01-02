@@ -8,12 +8,13 @@ sys.path.insert(0, str(SKILLS / "skill-pack-qc" / "scripts"))
 sys.path.insert(0, str(SKILLS / "tts-script-chunker" / "scripts"))
 sys.path.insert(0, str(SKILLS / "audio-loudness-qc" / "scripts"))
 sys.path.insert(0, str(SKILLS / "mixed-script-audit" / "scripts"))
-import srt_check, thumbnail_check, normalize as tts, skill_lint, chunk, loudness, script_audit
+sys.path.insert(0, str(SKILLS / "mcp-server-smoke-test" / "scripts"))
+import srt_check, thumbnail_check, normalize as tts, skill_lint, chunk, loudness, script_audit, mcp_smoke
 
 class SkillPackTest(unittest.TestCase):
-    def test_eight_skills_with_valid_frontmatter(self):
+    def test_nine_skills_with_valid_frontmatter(self):
         folders = sorted(p for p in SKILLS.iterdir() if p.is_dir())
-        self.assertEqual(len(folders), 8)
+        self.assertEqual(len(folders), 9)
         for folder in folders:
             text = (folder / "SKILL.md").read_text(encoding="utf-8")
             m = re.match(r"---\nname: (.+)\ndescription: (.+)\n---", text)
@@ -146,6 +147,70 @@ class SkillPackTest(unittest.TestCase):
         self.assertEqual(stray["flagged_lines"][0]["kind"], "stray")
         with self.assertRaises(ValueError):
             script_audit.analyze("x", minority=0.9)
+
+    def test_mcp_validate_tools_flags_schema_problems(self):
+        good = [{"name": "probe", "description": "Probe a media file fully.",
+                 "inputSchema": {"type": "object",
+                                 "properties": {"input": {"type": "string"}},
+                                 "required": ["input"]}}]
+        self.assertEqual(mcp_smoke.validate_tools(good), [])
+        bad = [{"name": "bad name!", "description": "x",
+                "inputSchema": {"type": "object", "properties": {},
+                                "required": ["missing"]}},
+               {"name": "dup", "description": "First copy of the tool.",
+                "inputSchema": {"type": "object", "properties": {}}},
+               {"name": "dup", "description": "Second copy of the tool.",
+                "inputSchema": {"type": "string"}}]
+        joined = " ".join(mcp_smoke.validate_tools(bad))
+        self.assertIn("invalid tool name", joined)
+        self.assertIn("duplicate tool name: dup", joined)
+        self.assertIn("inputSchema must be an object schema", joined)
+        self.assertEqual(mcp_smoke.validate_tools([]),
+                         ["tools/list returned no tools"])
+
+    def test_mcp_smoke_against_fake_server_and_pollution(self):
+        import tempfile, textwrap
+        server = textwrap.dedent("""
+            import json, sys
+            POLLUTE = len(sys.argv) > 1
+            if POLLUTE:
+                print("starting up...", flush=True)
+            for line in sys.stdin:
+                req = json.loads(line)
+                if req.get("id") is None:
+                    continue
+                m = req["method"]
+                if m == "initialize":
+                    result = {"protocolVersion": "2024-11-05",
+                              "capabilities": {"tools": {}},
+                              "serverInfo": {"name": "fake", "version": "0.1"}}
+                elif m == "tools/list":
+                    result = {"tools": [{"name": "echo",
+                        "description": "Echo the given text back.",
+                        "inputSchema": {"type": "object",
+                            "properties": {"text": {"type": "string"}},
+                            "required": ["text"]}}]}
+                else:
+                    result = {"content": [{"type": "text",
+                        "text": req["params"]["arguments"]["text"]}],
+                        "isError": False}
+                print(json.dumps({"jsonrpc": "2.0", "id": req["id"],
+                                  "result": result}), flush=True)
+        """)
+        with tempfile.TemporaryDirectory() as td:
+            path = pathlib.Path(td) / "fake.py"
+            path.write_text(server)
+            ok = mcp_smoke.smoke_test([sys.executable, str(path)],
+                                      expect_tools=["echo"], call="echo",
+                                      call_args={"text": "hi"})
+            self.assertTrue(ok["ok"], ok["problems"])
+            self.assertEqual(ok["call_text"], "hi")
+            dirty = mcp_smoke.smoke_test([sys.executable, str(path), "x"])
+            self.assertFalse(dirty["ok"])
+            self.assertTrue(any("stdout pollution" in p
+                                for p in dirty["problems"]))
+            missing = mcp_smoke.smoke_test(["/nonexistent/mcp-server-xyz"])
+            self.assertFalse(missing["ok"])
 
 if __name__ == "__main__":
     unittest.main()
